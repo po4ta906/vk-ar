@@ -5,7 +5,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = '0.3.1';
+  const APP_VERSION = '0.4.0';
   // Ключ Google API (проєкт vk-plugins): лише Google Drive API і лише з сайту po4ta906.github.io — для завантаження
   // опублікованих пакетів із Диска (файли відкриті для перегляду за посиланням).
   const GOOGLE_KEY = 'AIzaSyDRXbbDKHIPadsZ2rqUVOp05Rl94UmXTXQ';
@@ -911,6 +911,8 @@
   try { const t = localStorage.getItem('vkw_theme'); if (t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches)) document.body.classList.add('dark'); } catch (e) { /* немає сховища */ }
   if (innerWidth <= 820) $('side').classList.add('closed');
   // офлайн (PWA): лише на сайті, не в одному HTML-файлі
+  // в офлайн-HTML поруч немає help.html — ведемо на сайт переглядача
+  if (document.getElementById('vkv-data') || location.protocol === 'file:') $('bHelp').href = 'https://po4ta906.github.io/vk-ar/viewer/help.html#viewer';
   window.VKWeb = { version: APP_VERSION, S, loadBuf };
   const go = () => {
     if ('serviceWorker' in navigator && location.protocol === 'https:' && !document.getElementById('vkv-data')) navigator.serviceWorker.register('sw.js').catch(() => {});
