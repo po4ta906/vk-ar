@@ -5,7 +5,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = '0.1.0';
+  const APP_VERSION = '0.1.1';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = (v, d) => { const x = Math.round(+v * Math.pow(10, d || 0)) / Math.pow(10, d || 0); return String(x).replace('.', ','); };
@@ -756,6 +756,36 @@
   $('bDims').addEventListener('click', () => { S.dims = !S.dims; $('bDims').classList.toggle('on', S.dims); if (!S.dims) hint(''); else if (S.view === 'iso' || !S.view) setView('front'); need(); });
   $('bHoles').addEventListener('click', () => { S.holes3d = !S.holes3d; $('bHoles').classList.toggle('on', S.holes3d); if (!(S.holes || []).length) toast('У пакеті немає отворів'); need(); });
   $('bShowAll').addEventListener('click', () => { setHidden(S.parts.map((_, i) => i), false); S.exOnly = null; setExplode(); fitAll(); });
+  // Масштаб списків (специфікація, дерево, присадка): два пальці на телефоні / планшеті, Ctrl + колесо на комп'ютері.
+  // Сторінка сама не масштабується (так 3D не «їде»), тому масштабуємо вміст панелі.
+  document.querySelectorAll('.pane').forEach(pane => {
+    const body = pane.id === 'p-tree' ? $('tree') : pane.firstElementChild, key = 'vkw_zoom_' + pane.id;
+    let z = 1; try { z = +localStorage.getItem(key) || 1; } catch (e) { /* немає сховища */ }
+    const apply = (nz, cx, cy) => {
+      nz = Math.max(0.6, Math.min(3, nz));
+      const r = pane.getBoundingClientRect(), ax = (cx == null ? r.width / 2 : cx - r.left), ay = (cy == null ? 0 : cy - r.top);
+      const fx = (pane.scrollLeft + ax) / z, fy = (pane.scrollTop + ay) / z; // точка під пальцями лишається на місці
+      z = nz; body.style.zoom = z;
+      pane.scrollLeft = fx * z - ax; pane.scrollTop = fy * z - ay;
+      try { localStorage.setItem(key, String(z)); } catch (e) { /* немає сховища */ }
+    };
+    if (z !== 1) body.style.zoom = z;
+    let t0 = null;
+    const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    pane.addEventListener('touchstart', (e) => { if (e.touches.length === 2) { t0 = { d: dist(e.touches), z }; e.preventDefault(); } }, { passive: false });
+    pane.addEventListener('touchmove', (e) => {
+      if (!t0 || e.touches.length !== 2) return;
+      e.preventDefault();
+      apply(t0.z * dist(e.touches) / t0.d, (e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2);
+    }, { passive: false });
+    pane.addEventListener('touchend', (e) => { if (e.touches.length < 2) t0 = null; });
+    // Safari (iPhone / iPad) — власні події жесту
+    pane.addEventListener('gesturestart', (e) => { e.preventDefault(); t0 = t0 || { d: 1, z, g: true }; }, { passive: false });
+    pane.addEventListener('gesturechange', (e) => { e.preventDefault(); if (t0 && t0.g) apply(t0.z * e.scale, e.clientX, e.clientY); }, { passive: false });
+    pane.addEventListener('gestureend', () => { if (t0 && t0.g) t0 = null; });
+    pane.addEventListener('wheel', (e) => { if (!e.ctrlKey) return; e.preventDefault(); apply(z * (e.deltaY < 0 ? 1.1 : 1 / 1.1), e.clientX, e.clientY); }, { passive: false });
+    pane.addEventListener('dblclick', (e) => { if (e.target === pane) apply(1); });
+  });
   $('bSide').addEventListener('click', () => { $('side').classList.toggle('closed'); need(); });
   (function () { // ширина панелі — перетягуванням правого краю
     const g = $('grip'); let x0 = 0, w0 = 0;
