@@ -5,7 +5,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = '0.1.1';
+  const APP_VERSION = '0.2.0';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = (v, d) => { const x = Math.round(+v * Math.pow(10, d || 0)) / Math.pow(10, d || 0); return String(x).replace('.', ','); };
@@ -153,7 +153,7 @@
   function need() { if (!raf) raf = requestAnimationFrame(frame); }
   function frame() {
     raf = 0;
-    const st = $('stage'), r = st.getBoundingClientRect();
+    const r = cv.getBoundingClientRect();
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
     if (w !== W || h !== H) { W = w; H = h; cv.width = w; cv.height = h; ov.width = w; ov.height = h; }
@@ -172,9 +172,9 @@
     if (fit !== false) fitAll();
     need();
   }
-  function fitAll() { if (!W) frame(); S.viewer.fit(W, H, S.dims ? 0.16 : 0.08); need(); }
+  function fitAll() { frame(); S.viewer.fit(W, H, S.dims ? 0.16 : innerWidth <= 820 ? 0.12 : 0.08); need(); }
   function fitParts(list) {
-    const v = S.viewer, keep = v.style.hidden;
+    frame(); const v = S.viewer, keep = v.style.hidden;
     const only = new Set(); v.parts.forEach((p, i) => { if (!list.includes(i)) only.add(i); });
     keep.forEach(i => only.add(i));
     v.style.hidden = only; v.fit(W, H, 0.18); v.style.hidden = keep; need();
@@ -368,9 +368,31 @@
         h += '</table></div>';
       }
     }
-    $('spec').innerHTML = h || '<div class="empty">Специфікації немає</div>';
+    $('spec').innerHTML = h ? '<div class="spectools"><button class="mini" id="sPrint">Друк</button><button class="mini" id="sCsv">CSV для Excel</button></div>' + h : '<div class="empty">Специфікації немає</div>';
+  }
+  function specCsv() {
+    const rows = [];
+    document.querySelectorAll('#spec .sec').forEach(sec => {
+      rows.push([sec.querySelector('h3') ? sec.querySelector('h3').firstChild.textContent : '']);
+      sec.querySelectorAll('tr').forEach(tr => rows.push([...tr.children].map(td => {
+        const sv = td.querySelector('svg title'); return sv ? sv.textContent.replace(/\n/g, '; ') : td.textContent.trim();
+      })));
+      rows.push([]);
+    });
+    const txt = '\ufeff' + rows.map(r => r.map(v => /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v).join(';')).join('\r\n');
+    const a = document.createElement('a'); a.download = ((S.man && S.man.model) || 'специфікація') + ' — специфікація.csv';
+    a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv;charset=utf-8' })); document.body.appendChild(a); a.click(); a.remove();
+  }
+  function specPrint() {
+    const w = window.open('', '_blank'); if (!w) return;
+    const html = $('spec').innerHTML.replace(/<div class="spectools">.*?<\/div>/, '');
+    w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>' + esc((S.man && S.man.model) || '') + ' — специфікація</title><style>body{font:11px Segoe UI,Arial;margin:10mm}h2{font-size:15px}h3{font-size:12.5px;margin:12px 0 4px;display:flex;justify-content:space-between}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:3px 5px;text-align:left}td.n,th.n{text-align:right}.muted{color:#777}a{color:inherit;text-decoration:none}</style></head><body><h2>' +
+      esc((S.man && S.man.model) || '') + ' — специфікація</h2>' + html + '</body></html>');
+    w.document.close(); setTimeout(() => w.print(), 300);
   }
   $('spec').addEventListener('click', (e) => {
+    if (e.target.id === 'sCsv') { specCsv(); return; }
+    if (e.target.id === 'sPrint') { specPrint(); return; }
     const r = e.target.closest('tr[data-is]'); if (!r || e.target.closest('a')) return;
     const ids = r.dataset.is ? r.dataset.is.split(',').map(Number) : [];
     if (ids.length) select(ids, e.ctrlKey || e.metaKey, 'spec');
@@ -436,8 +458,19 @@
     if (i != null) select([i], false, 'map');
     $('mTtl').textContent = m.name || 'Деталь';
     $('mSub').textContent = mm(m.l) + ' × ' + mm(m.w) + ' × ' + mm(m.t) + ' мм' + (m.mat ? ' · ' + m.mat : '');
-    $('map').classList.add('show');
+    if (!$('map').classList.contains('show')) { S.xrayWas = !!S.viewer.style.xray; S.viewer.style.xray = true; S.viewer.style.xrayAlpha = 0.22; } // деталь видно крізь інші
+    $('map').classList.add('show'); $('stage').classList.add('mapon');
     renderMap(m);
+    frame();
+    if (i != null) setTimeout(() => {
+      // камера — з боку Лице деталі (видно отвори з карти), з легким нахилом для об'єму
+      if (m.fr && m.fr.n) {
+        const n = norm3(m.fr.n), v = S.viewer;
+        v.cam.yaw = Math.atan2(n[1], n[0]) * 180 / Math.PI + 12; v.cam.pitch = Math.max(-80, Math.min(80, Math.asin(n[2]) * 180 / Math.PI + 10));
+        S.view = null; [...$('views').querySelectorAll('[data-v]')].forEach(b => b.classList.remove('on'));
+      }
+      fitParts([i]);
+    }, 30);
   }
   function renderMap(m) {
     const L = +m.l || 1, Wd = +m.w || 1, T = +m.t || 16;
@@ -523,11 +556,13 @@
     S.hlHole = k;
     document.querySelectorAll('#msvg .hole').forEach(e => e.classList.toggle('hl', +e.dataset.k === k));
     document.querySelectorAll('#mtab tr[data-k]').forEach(e => e.classList.toggle('hl', +e.dataset.k === k));
+    need();
   }
   $('msvg').addEventListener('mouseover', (e) => { const h = e.target.closest('.hole'); if (h) hlHole(+h.dataset.k); });
   $('msvg').addEventListener('click', (e) => { const h = e.target.closest('.hole'); if (h) { hlHole(+h.dataset.k); const r = document.querySelector('#mtab tr[data-k="' + h.dataset.k + '"]'); if (r) r.scrollIntoView({ block: 'nearest' }); } });
   $('mtab').addEventListener('mouseover', (e) => { const r = e.target.closest('tr[data-k]'); if (r) hlHole(+r.dataset.k); });
-  $('mClose').addEventListener('click', () => { $('map').classList.remove('show'); if (document.fullscreenElement === $('map')) document.exitFullscreen(); need(); });
+  $('mClose').addEventListener('click', () => { $('map').classList.remove('show', 'big'); $('stage').classList.remove('mapon'); S.hlHole = null; if (S.xrayWas != null) { S.viewer.style.xray = S.xrayWas; S.viewer.style.xrayAlpha = 0.3; S.xrayWas = null; } if (document.fullscreenElement === $('map')) document.exitFullscreen(); need(); });
+  $('mBig').addEventListener('click', () => { const b = $('map').classList.toggle('big'); $('mBig').textContent = b ? 'Згорнути' : 'Розгорнути'; setTimeout(() => renderMap(S.model.maps[S.mapPid]), 30); });
   document.addEventListener('fullscreenchange', () => { if ($('map').classList.contains('show') && S.mapPid) setTimeout(() => renderMap(S.model.maps[S.mapPid]), 120); });
   window.addEventListener('resize', () => { clearTimeout(S.mapT); S.mapT = setTimeout(() => { if ($('map').classList.contains('show') && S.mapPid) renderMap(S.model.maps[S.mapPid]); }, 200); });
   $('mFull').addEventListener('click', () => { const m = $('map'); if (document.fullscreenElement) document.exitFullscreen(); else if (m.requestFullscreen) m.requestFullscreen(); });
@@ -586,6 +621,7 @@
       }
     }
     if (S.dims) drawDims(g, dark);
+    drawMapHole(g);
     // лінійка
     const drawM = (a, b, live) => {
       const A = P(a.i, a.q), B = P(b.i, b.q);
@@ -603,6 +639,22 @@
       g.strokeStyle = S.hover.snap ? '#2b8a3e' : '#f7941d'; g.lineWidth = 2 * dpr;
       g.beginPath(); if (S.hover.snap) g.rect(s[0] - 5 * dpr, s[1] - 5 * dpr, 10 * dpr, 10 * dpr); else g.arc(s[0], s[1], 5 * dpr, 0, 7); g.stroke();
     }
+  }
+  // Отвір, вибраний на карті / в таблиці, — у 3D: кільце й хрестик (координати карти → світ через систему деталі).
+  function drawMapHole(g) {
+    if (S.hlHole == null || !S.mapPid || !$('map').classList.contains('show')) return;
+    const m = S.model.maps[S.mapPid], i = S.pidIdx[S.mapPid], h = m && m.holes && m.holes[S.hlHole], f = m && m.fr;
+    if (!h || !f || i == null) return;
+    const W3 = (x, y, z) => [0, 1, 2].map(a => f.o[a] + f.u[a] * x + f.v[a] * y - f.n[a] * z);
+    const c = W3(+h.x, +h.y, +h.z || 0);
+    const ax = h.kind === 'edge' ? (h.side === 'left' || h.side === 'right' ? f.u : f.v) : f.n;
+    const t = norm3(Math.abs(ax[0]) < 0.9 ? cross3(ax, [1, 0, 0]) : cross3(ax, [0, 1, 0])), b = cross3(ax, t), r = Math.max(+h.d / 2, 2);
+    g.strokeStyle = '#f7941d'; g.lineWidth = 3 * dpr; g.beginPath();
+    for (let k = 0; k <= 24; k++) { const u = k / 24 * Math.PI * 2, q = [0, 1, 2].map(a => c[a] + (t[a] * Math.cos(u) + b[a] * Math.sin(u)) * r); const s = P(i, q); k ? g.lineTo(s[0], s[1]) : g.moveTo(s[0], s[1]); }
+    g.stroke();
+    const s = P(i, c), R = 16 * dpr; g.lineWidth = 1.5 * dpr; g.beginPath();
+    g.moveTo(s[0] - R, s[1]); g.lineTo(s[0] - R / 3, s[1]); g.moveTo(s[0] + R / 3, s[1]); g.lineTo(s[0] + R, s[1]);
+    g.moveTo(s[0], s[1] - R); g.lineTo(s[0], s[1] - R / 3); g.moveTo(s[0], s[1] + R / 3); g.lineTo(s[0], s[1] + R); g.stroke();
   }
   function holeVisible(h) {
     const v = S.viewer, key = [v.cam.yaw, v.cam.pitch, v.cam.scale, v.cam.target.join(), v.cam.ortho, W, H, S.exK, S.exMode, S.hidden.size, v.style.hideHw].join('|');
@@ -740,6 +792,14 @@
   // ---------------------------------------------------------------- кнопки
   $('views').addEventListener('click', (e) => { const b = e.target.closest('[data-v]'); if (b) setView(b.dataset.v); });
   $('bOrtho').addEventListener('click', () => { S.viewer.cam.ortho = !S.viewer.cam.ortho; $('bOrtho').classList.toggle('on', !S.viewer.cam.ortho); fitAll(); });
+  $('bShot').addEventListener('click', () => {
+    frame();
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+    g.fillStyle = getComputedStyle($('stage')).backgroundColor || '#fff'; g.fillRect(0, 0, W, H);
+    g.drawImage(cv, 0, 0); g.drawImage(ov, 0, 0);
+    const a = document.createElement('a'); a.download = ((S.man && S.man.model) || 'модель').replace(/[\\/:*?"<>|]/g, ' ') + '.png';
+    a.href = c.toDataURL('image/png'); document.body.appendChild(a); a.click(); a.remove();
+  });
   $('bFit').addEventListener('click', () => { if (S.sel.size) fitParts([...S.sel]); else fitAll(); });
   $('tools').addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (b) setMode(b.dataset.m); });
   $('bXray').addEventListener('click', () => { const v = S.viewer; v.style.xray = !v.style.xray; v.style.xrayAlpha = 0.3; $('bXray').classList.toggle('on', v.style.xray); need(); });
