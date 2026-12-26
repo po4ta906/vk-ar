@@ -5,7 +5,7 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = '0.3.0';
+  const APP_VERSION = '0.3.1';
   // Ключ Google API (проєкт vk-plugins): лише Google Drive API і лише з сайту po4ta906.github.io — для завантаження
   // опублікованих пакетів із Диска (файли відкриті для перегляду за посиланням).
   const GOOGLE_KEY = 'AIzaSyDRXbbDKHIPadsZ2rqUVOp05Rl94UmXTXQ';
@@ -136,7 +136,9 @@
     const v = S.viewer;
     v.setGeometry({ modules: model.modules, parts, textures: tex });
     S.sel.clear(); S.hidden.clear(); S.meas = []; S.mp = null;
-    v.style.hidden = S.hidden; v.style.sel = S.sel; v.style.bands = true;
+    v.style.hidden = S.hidden; v.style.sel = S.sel;
+    let bands = true; try { bands = localStorage.getItem('vkw_bands') !== '0'; } catch (e) { /* немає сховища */ }
+    v.style.bands = bands; $('bBands').classList.toggle('on', bands);
     S.holes = (model.holes || []).map(h => Object.assign({ i: S.pidIdx[h.p] }, h)).filter(h => h.i != null);
     document.title = (man.model || 'Модель') + ' — VK Веб-переглядач';
     $('ttl').textContent = man.model || 'Модель';
@@ -606,6 +608,8 @@
   function proj() { return S.viewer.projector(W, H); }
   function P(i, q) { return proj()(S.viewer.xf(i, q)); }
   function drawOverlay() {
+    const cb = $('bClear'), any = S.meas.length > 0 || !!S.mp;
+    if (cb.style.display !== (any ? '' : 'none')) cb.style.display = any ? '' : 'none';
     const g = octx; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
     if (!S.viewer || !S.parts.length) return;
     const dark = document.body.classList.contains('dark');
@@ -819,7 +823,13 @@
   $('bRuler').addEventListener('click', () => {
     S.tool = S.tool === 'ruler' ? null : 'ruler'; S.mp = null; S.hover = null;
     $('bRuler').classList.toggle('on', S.tool === 'ruler');
-    hint(S.tool === 'ruler' ? 'Лінійка: клацніть дві точки (прилипає до вершин). Esc — скинути виміри.' : '');
+    hint(S.tool === 'ruler' ? 'Лінійка: торкніться двох точок (прилипає до вершин). Скинути виміри — червона кнопка поруч.' : '');
+    need();
+  });
+  $('bClear').addEventListener('click', () => { S.meas = []; S.mp = null; S.hover = null; need(); });
+  $('bBands').addEventListener('click', () => {
+    const v = S.viewer; v.style.bands = v.style.bands === false; $('bBands').classList.toggle('on', v.style.bands);
+    try { localStorage.setItem('vkw_bands', v.style.bands ? '1' : '0'); } catch (e) { /* немає сховища */ }
     need();
   });
   $('bDims').addEventListener('click', () => { S.dims = !S.dims; $('bDims').classList.toggle('on', S.dims); if (!S.dims) hint(''); else if (S.view === 'iso' || !S.view) setView('front'); need(); });
