@@ -6,7 +6,7 @@
 
 Адреса для плагіна (вікно плагіна → Dropbox → «Сторінка переглядача»): **https://po4ta906.github.io/vk-ar/viewer/**
 
-Параметри адреси: `?m=<шлях scl/fi у Dropbox>&k=<rlkey>` або `?u=<пряме https-посилання на .vkv>`.
+Параметри адреси: `?m=<шлях scl/fi у Dropbox>&k=<rlkey>`, `?g=<id файлу Google Drive>` або `?u=<пряме https-посилання на .vkv>`.
 Без параметрів — можна відкрити файл `.vkv` кнопкою або перетягнути його у вікно.
 
 Файли: `index.html`, `app.js`, `viewer.js` (власний WebGL-переглядач), `sw.js`, `manifest.webmanifest`, іконки.

@@ -5,7 +5,10 @@
  */
 (function () {
   'use strict';
-  const APP_VERSION = '0.2.0';
+  const APP_VERSION = '0.3.0';
+  // Ключ Google API (проєкт vk-plugins): лише Google Drive API і лише з сайту po4ta906.github.io — для завантаження
+  // опублікованих пакетів із Диска (файли відкриті для перегляду за посиланням).
+  const GOOGLE_KEY = 'AIzaSyDRXbbDKHIPadsZ2rqUVOp05Rl94UmXTXQ';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmt = (v, d) => { const x = Math.round(+v * Math.pow(10, d || 0)) / Math.pow(10, d || 0); return String(x).replace('.', ','); };
@@ -57,7 +60,12 @@
 
   async function fetchBuf(url) {
     const r = await fetch(url);
-    if (!r.ok) throw new Error(r.status === 404 || r.status === 409 ? 'Файл не знайдено — можливо, його видалено з Dropbox.' : 'Сервер відповів ' + r.status + '.');
+    if (!r.ok) {
+      const g = /googleapis\.com/.test(url);
+      throw new Error(r.status === 404 || r.status === 409 ? 'Файл не знайдено — можливо, його видалено з ' + (g ? 'Google Drive' : 'Dropbox') + '.'
+        : g && r.status === 403 ? 'Google Drive не віддав файл (403): посилання відкривається лише зі сторінки переглядача, або доступ до файлу закрито.'
+          : 'Сервер відповів ' + r.status + '.');
+    }
     const len = +r.headers.get('content-length') || 0;
     if (!r.body || !len) return r.arrayBuffer();
     const rd = r.body.getReader(), chunks = []; let got = 0;
@@ -97,6 +105,7 @@
         return;
       }
       let url = q.get('u') || '';
+      if (!url && q.get('g')) url = 'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(q.get('g')) + '?alt=media&key=' + GOOGLE_KEY;
       if (!url && q.get('m')) url = 'https://dl.dropboxusercontent.com/scl/fi/' + q.get('m') + '?rlkey=' + encodeURIComponent(q.get('k') || '') + '&dl=1';
       if (url) {
         startMsg('Завантажую модель…', ''); progress(0);
